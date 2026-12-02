@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use laravel::config::{Config, Env};
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
-use laravel::http::{IntoMiddleware, Request};
+use laravel::http::IntoMiddleware;
 use laravel::routing::RouteGroup;
 
 use crate::config::{HostConfig, LogViewerConfig};
@@ -43,7 +43,7 @@ impl LogViewerServiceProvider {
     /// Who may open Log Viewer: `LogViewer::auth(fn ($request) => ...)`. It's checked before the
     /// [`view_log_viewer`](Self::view_log_viewer) gate.
     #[must_use]
-    pub fn auth(mut self, auth: impl Fn(&Request) -> BoxFuture<'_, bool> + Send + Sync + 'static) -> Self {
+    pub fn auth(mut self, auth: impl Fn(&http::request::Parts) -> BoxFuture<'_, bool> + Send + Sync + 'static) -> Self {
         self.gates.auth = Some(Arc::new(auth));
         self
     }
@@ -51,7 +51,10 @@ impl LogViewerServiceProvider {
     /// The `viewLogViewer` gate: who may open Log Viewer. Without it or [`auth`](Self::auth),
     /// everyone may, except in production while `require_auth_in_production` is on.
     #[must_use]
-    pub fn view_log_viewer(mut self, gate: impl Fn(&Request) -> BoxFuture<'_, bool> + Send + Sync + 'static) -> Self {
+    pub fn view_log_viewer(
+        mut self,
+        gate: impl Fn(&http::request::Parts) -> BoxFuture<'_, bool> + Send + Sync + 'static,
+    ) -> Self {
         self.gates.view_log_viewer = Some(Arc::new(gate));
         self
     }
@@ -60,7 +63,7 @@ impl LogViewerServiceProvider {
     #[must_use]
     pub fn download_log_file(
         mut self,
-        gate: impl Fn(&Request, LogFile) -> BoxFuture<'_, bool> + Send + Sync + 'static,
+        gate: impl Fn(&http::request::Parts, LogFile) -> BoxFuture<'_, bool> + Send + Sync + 'static,
     ) -> Self {
         self.gates.download_log_file = Some(Arc::new(gate));
         self
@@ -70,7 +73,7 @@ impl LogViewerServiceProvider {
     #[must_use]
     pub fn delete_log_file(
         mut self,
-        gate: impl Fn(&Request, LogFile) -> BoxFuture<'_, bool> + Send + Sync + 'static,
+        gate: impl Fn(&http::request::Parts, LogFile) -> BoxFuture<'_, bool> + Send + Sync + 'static,
     ) -> Self {
         self.gates.delete_log_file = Some(Arc::new(gate));
         self
@@ -80,7 +83,7 @@ impl LogViewerServiceProvider {
     #[must_use]
     pub fn download_log_folder(
         mut self,
-        gate: impl Fn(&Request, LogFolder) -> BoxFuture<'_, bool> + Send + Sync + 'static,
+        gate: impl Fn(&http::request::Parts, LogFolder) -> BoxFuture<'_, bool> + Send + Sync + 'static,
     ) -> Self {
         self.gates.download_log_folder = Some(Arc::new(gate));
         self
@@ -90,7 +93,7 @@ impl LogViewerServiceProvider {
     #[must_use]
     pub fn delete_log_folder(
         mut self,
-        gate: impl Fn(&Request, LogFolder) -> BoxFuture<'_, bool> + Send + Sync + 'static,
+        gate: impl Fn(&http::request::Parts, LogFolder) -> BoxFuture<'_, bool> + Send + Sync + 'static,
     ) -> Self {
         self.gates.delete_log_folder = Some(Arc::new(gate));
         self

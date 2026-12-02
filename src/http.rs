@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use futures_util::future::BoxFuture;
+use http::request::Parts;
 use laravel::http::{File, IntoResponse, Middleware, Next, Request, Response, client};
 use laravel::routing::{Params, RouteGroup, Router};
 use laravel::time::ToSpan as _;
@@ -18,13 +19,13 @@ use crate::utils::{bytes_for_humans, php_date};
 
 /// Decides whether a request may open Log Viewer: `LogViewer::auth()` or the `viewLogViewer`
 /// gate.
-pub type ViewGate = Arc<dyn Fn(&Request) -> BoxFuture<'_, bool> + Send + Sync>;
+pub type ViewGate = Arc<dyn Fn(&Parts) -> BoxFuture<'_, bool> + Send + Sync>;
 /// Decides whether a request may download or delete a file: the `downloadLogFile` and
 /// `deleteLogFile` gates.
-pub type FileGate = Arc<dyn Fn(&Request, LogFile) -> BoxFuture<'_, bool> + Send + Sync>;
+pub type FileGate = Arc<dyn Fn(&Parts, LogFile) -> BoxFuture<'_, bool> + Send + Sync>;
 /// Decides whether a request may download or delete a folder: the `downloadLogFolder` and
 /// `deleteLogFolder` gates.
-pub type FolderGate = Arc<dyn Fn(&Request, LogFolder) -> BoxFuture<'_, bool> + Send + Sync>;
+pub type FolderGate = Arc<dyn Fn(&Parts, LogFolder) -> BoxFuture<'_, bool> + Send + Sync>;
 /// Adds middleware to Log Viewer's routes: an entry of `middleware` or `api_middleware`.
 pub(crate) type GroupMiddleware = Arc<dyn for<'a> Fn(RouteGroup<'a>) -> RouteGroup<'a> + Send + Sync>;
 
@@ -41,7 +42,7 @@ pub struct Gates {
 
 impl Gates {
     /// `Gate::check('downloadLogFile', $file)`: allowed unless a gate is defined.
-    pub async fn can_download_file(&self, request: &Request, file: &LogFile) -> bool {
+    pub async fn can_download_file(&self, request: &Parts, file: &LogFile) -> bool {
         match &self.download_log_file {
             Some(gate) => gate(request, file.clone()).await,
             None => true,
@@ -49,7 +50,7 @@ impl Gates {
     }
 
     /// `Gate::check('deleteLogFile', $file)`.
-    pub async fn can_delete_file(&self, request: &Request, file: &LogFile) -> bool {
+    pub async fn can_delete_file(&self, request: &Parts, file: &LogFile) -> bool {
         match &self.delete_log_file {
             Some(gate) => gate(request, file.clone()).await,
             None => true,
@@ -57,7 +58,7 @@ impl Gates {
     }
 
     /// `Gate::check('downloadLogFolder', $folder)`.
-    pub async fn can_download_folder(&self, request: &Request, folder: &LogFolder) -> bool {
+    pub async fn can_download_folder(&self, request: &Parts, folder: &LogFolder) -> bool {
         match &self.download_log_folder {
             Some(gate) => gate(request, folder.clone()).await,
             None => true,
@@ -65,12 +66,19 @@ impl Gates {
     }
 
     /// `Gate::check('deleteLogFolder', $folder)`.
-    pub async fn can_delete_folder(&self, request: &Request, folder: &LogFolder) -> bool {
+    pub async fn can_delete_folder(&self, request: &Parts, folder: &LogFolder) -> bool {
         match &self.delete_log_folder {
             Some(gate) => gate(request, folder.clone()).await,
             None => true,
         }
     }
+}
+
+/// The request's head, which the authorization callbacks get, and the request itself.
+fn head(request: Request) -> (Request, Parts) {
+    let (parts, body) = request.into_http().into_parts();
+    let head = parts.clone();
+    (Request::from_http(http::Request::from_parts(parts, body)), head)
 }
 
 async fn gates() -> Gates {
@@ -95,9 +103,10 @@ impl Middleware for AuthorizeLogViewer {
             return Err(laravel::abort(403));
         }
         // `LogViewer::auth()`: the callback first, then the gate.
+        let (request, parts) = head(request);
         let allowed = match (&gates.auth, &gates.view_log_viewer) {
-            (Some(auth), _) => auth(&request).await,
-            (None, Some(gate)) => gate(&request).await,
+            (Some(auth), _) => auth(&parts).await,
+            (None, Some(gate)) => gate(&parts).await,
             (None, None) => true,
         };
         if !allowed {
@@ -242,7 +251,7 @@ fn format_datetime(timestamp: Option<laravel::time::Timestamp>, config: &LogView
 }
 
 /// `LogFileResource`.
-async fn file_resource(file: &LogFile, request: &Request, gates: &Gates) -> Value {
+async fn file_resource(file: &LogFile, request: &Parts, gates: &Gates) -> Value {
     json!({
         "type": { "value": file.log_type.value, "name": file.log_type.name },
         "identifier": file.identifier,
@@ -264,7 +273,7 @@ async fn file_resource(file: &LogFile, request: &Request, gates: &Gates) -> Valu
 }
 
 /// `LogFolderResource`.
-async fn folder_resource(folder: &LogFolder, request: &Request, gates: &Gates) -> Value {
+async fn folder_resource(folder: &LogFolder, request: &Parts, gates: &Gates) -> Value {
     let mut files = Vec::new();
     for file in &folder.files {
         files.push(file_resource(file, request, gates).await);
@@ -358,6 +367,7 @@ fn hosts_json(config: &LogViewerConfig) -> Value {
 
 /// `GET {route_path}/api/folders`: `FoldersController::index()`.
 async fn folders_index(request: Request) -> laravel::Result<Response> {
+    let (request, parts) = head(request);
     let config = config::current();
     let gates = gates().await;
     let query = QueryString::from(&request);
@@ -369,15 +379,16 @@ async fn folders_index(request: Request) -> laravel::Result<Response> {
     }
     let mut body = Vec::new();
     for folder in &folders {
-        body.push(folder_resource(folder, &request, &gates).await);
+        body.push(folder_resource(folder, &parts, &gates).await);
     }
     Ok(json_response(&Value::Array(body)))
 }
 
 /// `GET {route_path}/api/folders/{folder}/download/request`: `FoldersController::requestDownload()`.
 async fn folders_request_download(Params(identifier): Params<String>, request: Request) -> laravel::Result<Response> {
+    let (_, parts) = head(request);
     let folder = files::folder(&config::current(), &identifier).ok_or_else(|| laravel::abort(404))?;
-    if !gates().await.can_download_folder(&request, &folder).await {
+    if !gates().await.can_download_folder(&parts, &folder).await {
         return Err(laravel::abort(403));
     }
     let url = laravel::url::temporary_signed_route(download_folder, 30.minutes(), identifier)?;
@@ -387,6 +398,7 @@ async fn folders_request_download(Params(identifier): Params<String>, request: R
 /// `GET {route_path}/api/folders/{folder}/download`: `FoldersController::download()`, a ZIP of
 /// the files the request may download.
 async fn download_folder(Params(identifier): Params<String>, request: Request) -> laravel::Result<Response> {
+    let (_, parts) = head(request);
     let folder = files::folder(&config::current(), &identifier).ok_or_else(|| laravel::abort(404))?;
     let gates = gates().await;
     let name = folder.download_file_name();
@@ -397,7 +409,7 @@ async fn download_folder(Params(identifier): Params<String>, request: Request) -
         let mut zip = zip::ZipWriter::new(zip_file);
         let options = zip::write::SimpleFileOptions::default();
         for file in &folder.files {
-            if gates.can_download_file(&request, file).await {
+            if gates.can_download_file(&parts, file).await {
                 zip.start_file(file.name.clone(), options)
                     .map_err(|error| laravel::Error::msg(error.to_string()))?;
                 let mut source = std::fs::File::open(&file.path)?;
@@ -421,15 +433,16 @@ async fn folders_clear_cache(Params(identifier): Params<String>) -> laravel::Res
 
 /// `DELETE {route_path}/api/folders/{folder}`: `FoldersController::delete()`.
 async fn folders_delete(Params(identifier): Params<String>, request: Request) -> laravel::Result<Response> {
+    let (_, parts) = head(request);
     let Some(folder) = files::folder(&config::current(), &identifier) else {
         return Ok(success());
     };
     let gates = gates().await;
-    if !gates.can_delete_folder(&request, &folder).await {
+    if !gates.can_delete_folder(&parts, &folder).await {
         return Err(laravel::abort(403));
     }
     for file in &folder.files {
-        if gates.can_delete_file(&request, file).await {
+        if gates.can_delete_file(&parts, file).await {
             file.delete()?;
         }
     }
@@ -438,6 +451,7 @@ async fn folders_delete(Params(identifier): Params<String>, request: Request) ->
 
 /// `GET {route_path}/api/files`: `FilesController::index()`.
 async fn files_index(request: Request) -> laravel::Result<Response> {
+    let (request, parts) = head(request);
     let config = config::current();
     let gates = gates().await;
     let mut files = files::files(&config);
@@ -448,15 +462,16 @@ async fn files_index(request: Request) -> laravel::Result<Response> {
     );
     let mut body = Vec::new();
     for file in &files {
-        body.push(file_resource(file, &request, &gates).await);
+        body.push(file_resource(file, &parts, &gates).await);
     }
     Ok(json_response(&Value::Array(body)))
 }
 
 /// `GET {route_path}/api/files/{file}/download/request`: `FilesController::requestDownload()`.
 async fn files_request_download(Params(identifier): Params<String>, request: Request) -> laravel::Result<Response> {
+    let (_, parts) = head(request);
     let file = files::file(&config::current(), &identifier).ok_or_else(|| laravel::abort(404))?;
-    if !gates().await.can_download_file(&request, &file).await {
+    if !gates().await.can_download_file(&parts, &file).await {
         return Err(laravel::abort(403));
     }
     let url = laravel::url::temporary_signed_route(download_file, 1.minute(), identifier)?;
@@ -486,10 +501,11 @@ async fn clear_cache_all() -> laravel::Result<Response> {
 
 /// `DELETE {route_path}/api/files/{file}`: `FilesController::delete()`.
 async fn files_delete(Params(identifier): Params<String>, request: Request) -> laravel::Result<Response> {
+    let (_, parts) = head(request);
     let Some(file) = files::file(&config::current(), &identifier) else {
         return Ok(success());
     };
-    if !gates().await.can_delete_file(&request, &file).await {
+    if !gates().await.can_delete_file(&parts, &file).await {
         return Err(laravel::abort(403));
     }
     file.delete()?;
@@ -498,6 +514,7 @@ async fn files_delete(Params(identifier): Params<String>, request: Request) -> l
 
 /// `POST {route_path}/api/delete-multiple-files`: `FilesController::deleteMultipleFiles()`.
 async fn delete_multiple_files(request: Request) -> laravel::Result<Response> {
+    let (request, parts) = head(request);
     let input: Map<String, Value> = request.parse().unwrap_or_default();
     let config = config::current();
     let gates = gates().await;
@@ -515,7 +532,7 @@ async fn delete_multiple_files(request: Request) -> laravel::Result<Response> {
         let Some(file) = files::file(&config, &identifier) else {
             continue;
         };
-        if gates.can_delete_file(&request, &file).await {
+        if gates.can_delete_file(&parts, &file).await {
             file.delete()?;
         }
     }
@@ -652,6 +669,7 @@ impl Reader {
 
 /// `GET {route_path}/api/logs`: `LogsController::index()`.
 async fn logs(request: Request) -> laravel::Result<Response> {
+    let (request, parts) = head(request);
     let started = Instant::now();
     let config = config::current();
     let query = QueryString::from(&request);
@@ -692,7 +710,7 @@ async fn logs(request: Request) -> laravel::Result<Response> {
     let reader = match (&file, Search::new(&search_text)) {
         (_, Err(_)) => None,
         (Some(file), Ok(search)) => {
-            file_json = file_resource(file, &request, &gates).await;
+            file_json = file_resource(file, &parts, &gates).await;
             columns = file.log_type.columns();
             if search.only_index().is_some() {
                 expand_automatically = true;
@@ -841,6 +859,10 @@ async fn index_page() -> laravel::Result<Response> {
     } else {
         format!("Log Viewer - {}", escape(&app_name))
     };
+    // ` nonce="..."` on the page's `<style>` and `<script>` tags when the request has a CSP nonce.
+    let nonce = laravel::view::csp_nonce()
+        .map(|nonce| format!(" nonce=\"{}\"", escape(&nonce)))
+        .unwrap_or_default();
     let html = format!(
         r#"<!DOCTYPE html>
 <html lang="en" class="h-full">
@@ -851,16 +873,16 @@ async fn index_page() -> laravel::Result<Response> {
     <meta name="csrf-token" content="{csrf}">
     <link rel="shortcut icon" href="data:image/png;base64,{favicon}">
     <title>{title}</title>
-    <style>{css}</style>
+    <style{nonce}>{css}</style>
 </head>
 <body class="h-full px-3 lg:px-5 bg-gray-100 dark:bg-gray-900">
 <div id="log-viewer" class="flex h-full max-h-screen max-w-full">
     <router-view></router-view>
 </div>
-<script>
+<script{nonce}>
     window.LogViewer = {variables};
 </script>
-<script>{js}</script>
+<script{nonce}>{js}</script>
 </body>
 </html>
 "#,

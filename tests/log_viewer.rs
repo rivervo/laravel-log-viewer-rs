@@ -27,6 +27,24 @@ fn write(name: &str, file: &str, content: &str) -> PathBuf {
     path
 }
 
+/// Sets the request's CSP nonce from an `x-csp-nonce` header, as an application's CSP middleware
+/// would.
+#[derive(Debug, Clone, Copy)]
+struct CspNonce;
+
+impl laravel::http::Middleware for CspNonce {
+    async fn handle(
+        &self,
+        request: laravel::http::Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<laravel::http::Response> {
+        if let Some(nonce) = request.header("x-csp-nonce") {
+            laravel::view::use_csp_nonce(nonce.to_owned());
+        }
+        Ok(next.run(request).await)
+    }
+}
+
 fn build(
     name: &'static str,
     env: &'static str,
@@ -50,6 +68,9 @@ fn build(
             let section = config.section_mut::<LogViewerConfig>();
             section.include_files = vec![FilePattern::new("*.log"), FilePattern::new("**/*.log")];
             tweak(section);
+        })
+        .with_middleware(|middleware, _| {
+            middleware.append(CspNonce);
         })
         .create()
 }
@@ -330,8 +351,10 @@ fn guarded_app() -> Application {
         "guarded",
         "local",
         LogViewerServiceProvider::new()
-            .view_log_viewer(|request| Box::pin(async move { request.header("x-admin").is_some() }))
-            .delete_log_file(|_, file| Box::pin(async move { file.name != "keep.log" }))
+            .view_log_viewer(|request| Box::pin(async move { request.headers.contains_key("x-admin") }))
+            .delete_log_file(|request, file| {
+                Box::pin(async move { request.headers.contains_key("x-admin") && file.name != "keep.log" })
+            })
             .download_log_file(|_, file| Box::pin(async move { file.name != "keep.log" })),
         |_| {},
     )
@@ -475,6 +498,26 @@ async fn serves_the_ui_under_the_route_path(app: Application) {
     assert_eq!(hosts[0]["identifier"], "local");
     assert_eq!(hosts[0]["name"], "Local");
     assert_eq!(hosts[0]["is_remote"], false);
+}
+
+#[laravel::test(app = page_app)]
+async fn the_ui_tags_carry_the_csp_nonce(app: Application) {
+    logs_folder("page");
+    let page = app.get("/logs").header("x-csp-nonce", "r4nd\"om<").await;
+    page.assert_status(200);
+    let html = page.text();
+    let nonce = " nonce=\"r4nd&quot;om&lt;\">";
+    assert_eq!(html.matches(&format!("<style{nonce}")).count(), 1);
+    assert_eq!(html.matches(&format!("<script{nonce}")).count(), 2);
+    assert!(html.contains(&format!("<script{nonce}\n    window.LogViewer = {{")));
+    assert!(!html.contains("<style>"));
+
+    let page = app.get("/logs").await;
+    page.assert_status(200);
+    let html = page.text();
+    assert!(!html.contains(" nonce=\""));
+    assert_eq!(html.matches("<style>").count(), 1);
+    assert!(html.contains("<script>\n    window.LogViewer = {"));
 }
 
 fn api_only_app() -> Application {

@@ -11,6 +11,7 @@ It reads the files Laravel Rust's `daily` channel writes, in both the `text` and
 - [Which logs it shows](#which-logs-it-shows)
 - [Configuration](#configuration)
 - [Authorization](#authorization)
+- [Content Security Policy](#content-security-policy)
 - [Remote hosts](#remote-hosts)
 - [The JSON API](#the-json-api)
 - [Differences from PHP](#differences-from-php)
@@ -96,14 +97,15 @@ The functions `laravel_log_viewer::files()`, `file(..)`, `folders()` and `folder
 
 ## Authorization
 
-In production, Log Viewer answers `403` to everyone until you say who may open it, as with `require_auth_in_production` in PHP. Other environments are open. PHP's `LogViewer::auth()` and gates are the provider's methods; each callback gets the request:
+In production, Log Viewer answers `403` to everyone until you say who may open it, as with `require_auth_in_production` in PHP. Other environments are open. PHP's `LogViewer::auth()` and gates are the provider's methods; each callback gets the request's head, `&http::request::Parts`, as in laravel-telescope, laravel-horizon and laravel-pulse, so one helper can serve all four:
 
 ```rust,ignore
 LogViewerServiceProvider::new()
     .middleware(laravel::auth::Authenticate)
     .api_middleware(laravel::auth::Authenticate)
     .view_log_viewer(|request| Box::pin(async move {
-        request.can(AdminPolicy::view_logs, ()).await.unwrap_or(false)
+        let Ok(auth) = laravel::auth::Auth::<User>::of(request).await else { return false };
+        auth.can(AdminPolicy::view_logs, ()).await.unwrap_or(false)
     }))
     .delete_log_file(|_request, file| Box::pin(async move { file.name != "laravel.log" }))
 ```
@@ -116,6 +118,10 @@ LogViewerServiceProvider::new()
 | `Gate::define('downloadLogFolder', …)`, `deleteLogFolder` | `download_log_folder(\|request, folder\| …)`, `delete_log_folder(..)` |
 
 As in PHP, file and folder downloads and deletes are allowed when their gate isn't defined, `auth` is checked before `view_log_viewer`, and the API's file and folder entries carry `can_download` and `can_delete` for the UI.
+
+## Content Security Policy
+
+When the request has a CSP nonce, the UI's `<style>` and `<script>` tags carry it as `nonce="..."`. Without one, they have no `nonce` attribute. The nonce is Laravel Rust's per-request [`laravel::view::csp_nonce()`](https://docs.rs/laravel-rust/latest/laravel/view/fn.csp_nonce.html), which [laravel-csp](https://crates.io/crates/laravel-csp)'s middleware sets, or `laravel::view::use_csp_nonce(..)` in your own middleware. PHP's Log Viewer has no nonce setting. The UI loads nothing from other hosts; its favicon is a `data:` image (`img-src`).
 
 ## Remote hosts
 
