@@ -1,15 +1,19 @@
 [package]
-name = "laravel-log-viewer"
+name = "laravel-log-viewer-rs"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 description = "A fast and beautiful log viewer for Laravel Rust: a port of opcodesio/log-viewer with its dashboard."
-repository = "https://github.com/rivervo/laravel-log-viewer"
+repository = "https://github.com/rivervo/laravel-log-viewer-rs"
 readme = "README.md"
 keywords = ["laravel", "logs", "log-viewer", "tracing", "dashboard"]
 categories = ["web-programming", "development-tools::debugging"]
 include = ["src/**", "resources/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md", "rustfmt.toml"]
+
+
+[lib]
+name = "laravel_log_viewer"
 
 [dependencies]
 laravel-rust = { version = "0.1.4", default-features = false }

@@ -1497,7 +1497,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "laravel-log-viewer"
+name = "laravel-log-viewer-rs"
 version = "0.1.0"
 dependencies = [
  "fancy-regex",

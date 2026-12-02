@@ -1,6 +1,6 @@
 # Log Viewer for Laravel Rust
 
-`laravel-log-viewer` is a port of [opcodesio/log-viewer](https://github.com/opcodesio/log-viewer) to [Laravel Rust](https://crates.io/crates/laravel-rust). It shows your application's log files in a fast, searchable UI: files grouped into folders, logs with their levels, filters, regular-expression search and pagination, downloads and deleting.
+`laravel-log-viewer-rs` is a port of [opcodesio/log-viewer](https://github.com/opcodesio/log-viewer) to [Laravel Rust](https://crates.io/crates/laravel-rust). It shows your application's log files in a fast, searchable UI: files grouped into folders, logs with their levels, filters, regular-expression search and pagination, downloads and deleting.
 
 It reads the files Laravel Rust's `daily` channel writes, in both the `text` and `json` formats, PHP Laravel's log format (`[2026-01-01 00:00:00] production.ERROR: …`), so a project running PHP and Rust side by side sees both in one place, and Apache's and Nginx's access and error logs.
 
@@ -17,10 +17,12 @@ It reads the files Laravel Rust's `daily` channel writes, in both the `text` and
 - [Not yet ported (planned for 0.2)](#not-yet-ported-planned-for-02)
 - [License](#license)
 
+> The crate is published as `laravel-log-viewer-rs` (the name `laravel-log-viewer` belongs to another crate); you import it as `laravel_log_viewer`.
+
 ## Installation
 
 ```shell
-cargo add laravel-log-viewer
+cargo add laravel-log-viewer-rs
 ```
 
 Register the service provider in `src/app.rs`:
