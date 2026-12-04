@@ -15,7 +15,7 @@ It reads the files Laravel Rust's `daily` channel writes, in both the `text` and
 - [Remote hosts](#remote-hosts)
 - [The JSON API](#the-json-api)
 - [Differences from PHP](#differences-from-php)
-- [Not yet ported (planned for 0.2)](#not-yet-ported-planned-for-02)
+- [Not yet ported (planned for a later release)](#not-yet-ported-planned-for-a-later-release)
 - [License](#license)
 
 > The crate is published as `laravel-log-viewer-rs` (the name `laravel-log-viewer` belongs to another crate); you import it as `laravel_log_viewer`.
@@ -154,7 +154,7 @@ The UI talks to the same endpoints as in PHP, under `{route_path}/api`: `hosts`,
 - **The `performance` block** reports the process's peak memory and the request's time, and `version` is this crate's version.
 - The release has no `patterns` setting (it was removed in v2); file formats are recognised by the log types above.
 
-## Not yet ported (planned for 0.2)
+## Not yet ported (planned for a later release)
 
 - The Horizon, PHP-FPM, Postgres, Redis and Supervisor log types, and custom log types (`LogViewer::extend()`). Files of those formats are hidden until then, as unknown files are.
 - Mail previews in Laravel logs (`extra.mail_preview`).

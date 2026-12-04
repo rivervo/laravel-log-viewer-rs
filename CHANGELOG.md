@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-04
+
+- Requires laravel-rust 0.2. Its `laravel::db::migrations!` macro is now declared at module level (`laravel::db::migrations!(fn migrations = "...");`), so applications on laravel-rust 0.1 stay on the previous release.
+- zip 9 (#1), fancy-regex 0.20 (#2).
+
 ## 0.2.0 — 2026-12-02
 
 - **Breaking:** the authorization callbacks (`auth`, `view_log_viewer`, `download_log_file`, `delete_log_file`, `download_log_folder`, `delete_log_folder`) and `Gates::can_*` get the request's head, `&http::request::Parts`, instead of `&laravel::http::Request`, as laravel-telescope, laravel-horizon and laravel-pulse do. One callback can now serve all four dashboards, and `laravel::auth::Auth::<User>::of(request)` works in it. To upgrade, read headers with `request.headers` and the user with `Auth::<User>::of(request)` (`Request::user()` and `Request::can()` aren't available on `Parts`; `Auth::user()` and `Auth::can()` are).
