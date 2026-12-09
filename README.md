@@ -100,11 +100,16 @@ The functions `laravel_log_viewer::files()`, `file(..)`, `folders()` and `folder
 In production, Log Viewer answers `403` to everyone until you say who may open it, as with `require_auth_in_production` in PHP. Other environments are open. PHP's `LogViewer::auth()` and gates are the provider's methods; each callback gets the request's head, `&http::request::Parts`, as in laravel-telescope, laravel-horizon and laravel-pulse, so one helper can serve all four:
 
 ```rust,ignore
+use axum::extract::FromRequestParts;
+
 LogViewerServiceProvider::new()
     .middleware(laravel::auth::Authenticate)
     .api_middleware(laravel::auth::Authenticate)
     .view_log_viewer(|request| Box::pin(async move {
-        let Ok(auth) = laravel::auth::Auth::<User>::of(request).await else { return false };
+        let (mut parts, ()) = http::Request::new(()).into_parts();
+        parts.headers = request.headers.clone();
+        parts.extensions = request.extensions.clone();
+        let Ok(auth) = laravel::auth::Auth::<User>::from_request_parts(&mut parts, &()).await else { return false };
         auth.can(AdminPolicy::view_logs, ()).await.unwrap_or(false)
     }))
     .delete_log_file(|_request, file| Box::pin(async move { file.name != "laravel.log" }))
