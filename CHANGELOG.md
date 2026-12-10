@@ -4,6 +4,10 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-10
+
+- Updated `fancy-regex` to 0.21.
+
 ## 0.4.0 — 2026-12-09
 
 - Requires laravel-rust 0.3 (`laravel-rust = "0.3"`; unified database API without sqlx, CSRF mismatches answered with 403). The crate uses no database or CSRF API, so its own code doesn't change.
