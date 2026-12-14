@@ -1,0 +1,16 @@
+{
+  "ports": "opcodesio/log-viewer",
+  "parity": "partial",
+  "missing": [
+    "Horizon, PHP-FPM, Postgres, Redis and Supervisor log types",
+    "Custom log types (LogViewer::extend())",
+    "Mail previews in Laravel logs",
+    "Keeping log indices in a cache store (cache_driver, cache_key_prefix)",
+    "LogFileDeleted event",
+    "LogViewer::resolveHostsUsing()",
+    "Custom log file and reader classes (useLogFileClass(), useLogReaderClass())",
+    "Custom view layout (setViewLayout())",
+    "Dummy log generator command (GenerateDummyLogsCommand)",
+    "Digest auth for remote hosts"
+  ]
+}
