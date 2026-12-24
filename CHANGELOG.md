@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-24
+
+- Requires laravel-rust 0.5 (`laravel-rust = "0.5"`). No code changes: the crate uses none of the APIs 0.5 changed; see the [laravel-rust upgrade guide](https://github.com/laravel/rust-framework/blob/v0.5.0/docs/upgrade.md) for the application side.
+- Dependencies: zip 9.10 (#5).
+
 ## 0.5.0 — 2026-12-17
 
 - Requires laravel-rust 0.4 (`laravel-rust = "0.4"`). The log viewer uses none of the APIs 0.4 changed, so its code doesn't change. Thanks @MElkmeshi (#4). Applications follow the [laravel-rust upgrade guide](https://github.com/laravel/rust-framework/blob/v0.4.0/docs/upgrade.md).
