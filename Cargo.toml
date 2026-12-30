@@ -17,7 +17,7 @@ name = "laravel_log_viewer"
 
 [dependencies]
 laravel-rust = { version = "0.7", default-features = false }
-fancy-regex = "0.21"
+fancy-regex = "0.22"
 futures-util = "0.3"
 glob = "0.3"
 http = "1"
